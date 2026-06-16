@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package pokemon.v1;
+
+// PokedexService exposes the same Pokémon data as the REST/GraphQL APIs over
+// gRPC. Server reflection is enabled, so Voleeo can discover these methods
+// without importing this file.
+service PokedexService {
+  // Unary: fetch one Pokémon by id or name.
+  rpc GetPokemon(GetPokemonRequest) returns (Pokemon);
+
+  // Unary: create a Pokémon and echo it back with an assigned id.
+  rpc CreatePokemon(CreatePokemonRequest) returns (Pokemon);
+
+  // Server streaming: emit every Pokémon in the Pokédex one message at a time.
+  rpc ListPokemon(ListPokemonRequest) returns (stream Pokemon);
+
+  // Server streaming: live, turn-by-turn feed of a simulated battle.
+  rpc BattleStream(BattleRequest) returns (stream BattleEvent);
+}
+
+message Stat {
+  string name = 1;
+  int32 base = 2;
+}
+
+message Pokemon {
+  int32 id = 1;
+  string name = 2;
+  repeated string types = 3;
+  int32 height = 4;
+  int32 weight = 5;
+  int32 base_experience = 6;
+  repeated string abilities = 7;
+  repeated Stat stats = 8;
+  string sprite = 9;
+}
+
+message GetPokemonRequest {
+  // Accepts a numeric id ("25") or a name ("pikachu").
+  string id_or_name = 1;
+}
+
+message CreatePokemonRequest {
+  string name = 1;
+  repeated string types = 2;
+  int32 height = 3;
+  int32 weight = 4;
+}
+
+message ListPokemonRequest {
+  int32 limit = 1;
+  string type = 2;
+}
+
+message BattleRequest {
+  string attacker = 1;
+  string defender = 2;
+}
+
+message BattleEvent {
+  int32 turn = 1;
+  string attacker = 2;
+  string move = 3;
+  int32 damage = 4;
+  int32 defender_hp = 5;
+  string message = 6;
+}
