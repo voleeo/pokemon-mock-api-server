@@ -9,6 +9,8 @@ export const CREDS = {
   digestPass: "pokemon123",
   digestRealm: "pokedex",
   queryApiKey: "pokedex-query-key",
+  implicitUser: "test",
+  implicitPass: "abc123",
 }
 
 const issuedTokens = new Set<string>()
@@ -26,12 +28,68 @@ async function readBody(req: IncomingMessage): Promise<string> {
 
 const md5 = (s: string) => createHash("md5").update(s).digest("hex")
 
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string)
+
+// Petstore-style implicit consent + login page. "Allow" reveals the credential
+// form which POSTs back to /oauth/authorize; "Cancel" bounces to redirect_uri.
+function authorizePage(redirectUri: string, scope: string, state: string, error = "") {
+  const hidden = `<input type=hidden name=redirect_uri value="${esc(redirectUri)}"><input type=hidden name=scope value="${esc(scope)}"><input type=hidden name=state value="${esc(state)}">`
+  return `<!doctype html><html><head><meta charset=utf-8><title>Authorize</title>
+<style>body{font-family:Georgia,serif;max-width:640px;margin:40px auto;color:#1a1a1a}a{color:#1a73e8}
+button{font-family:-apple-system,sans-serif;font-size:14px;padding:6px 12px;border-radius:6px;border:1px solid #ccc;background:#eee;cursor:pointer}
+#login{margin-top:18px;display:none;align-items:center;gap:8px;justify-content:center}input[type=text],input[type=password]{font-size:15px;padding:6px 8px;border:1px solid #aaa;border-radius:4px}
+#confirm{background:#1a73e8;color:#fff;border-color:#1a73e8}.err{color:#c00;text-align:center}</style></head>
+<body>
+<p style="text-align:center;font-size:64px;margin:0">⚡️</p>
+<p><b><a href="#">Voleeo Pokédex</a> wants to access your trainer account.</b></p>
+<p>Mock OAuth2 authorization server (implicit flow) for the Voleeo demo workspace. Requested scope: <b>${esc(scope)}</b>.</p>
+<p>Sign in with the demo trainer — username: <b>${CREDS.implicitUser}</b>, password: <b>${CREDS.implicitPass}</b>.</p>
+${error ? `<p class=err>${esc(error)}</p>` : ""}
+<div style="text-align:center">
+<button onclick="location.href='${esc(redirectUri)}#error=access_denied'">Cancel and go back</button>
+<button onclick="document.getElementById('login').style.display='flex'">Allow</button>
+</div>
+<form id="login" method="post" action="/oauth/authorize" ${error ? 'style="display:flex"' : ""}>
+${hidden}
+<label>Username <input type=text name=username value="${CREDS.implicitUser}"></label>
+<label>Password <input type=password name=password value="${CREDS.implicitPass}"></label>
+<button id="confirm" type=submit>Confirm</button>
+</form>
+</body></html>`
+}
+
 // Returns true if it handled the request.
 export async function handleAuth(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = new URL(req.url ?? "/", "http://localhost")
   const path = url.pathname.replace(/\/+$/, "") || "/"
   const method = req.method ?? "GET"
   const auth = req.headers.authorization ?? ""
+
+  // OAuth 2.0 implicit grant — renders a Petstore-style consent + login page.
+  // GET shows it; POST validates the test/abc123 user, then 302-redirects to
+  // redirect_uri with the token in the URL fragment. Exists to exercise
+  // Voleeo's in-app auth window with a real login form, not for real auth.
+  if (path === "/oauth/authorize") {
+    const params = method === "POST" ? new URLSearchParams(await readBody(req)) : url.searchParams
+    const redirectUri = params.get("redirect_uri")
+    if (!redirectUri) return json(res, 400, { error: "invalid_request", hint: "redirect_uri required" }), true
+    const scope = params.get("scope") ?? "pokedex:read"
+    const state = params.get("state") ?? ""
+
+    if (method === "POST") {
+      if (params.get("username") !== CREDS.implicitUser || params.get("password") !== CREDS.implicitPass) {
+        res.writeHead(200, { "Content-Type": "text/html" })
+        return res.end(authorizePage(redirectUri, scope, state, "Invalid username or password.")), true
+      }
+      const token = `oauth2-${randomBytes(12).toString("hex")}`
+      issuedTokens.add(token)
+      const frag = new URLSearchParams({ access_token: token, token_type: "Bearer", expires_in: "3600", scope })
+      if (state) frag.set("state", state)
+      return res.writeHead(302, { Location: `${redirectUri}#${frag}` }).end(), true
+    }
+    res.writeHead(200, { "Content-Type": "text/html" })
+    return res.end(authorizePage(redirectUri, scope, state)), true
+  }
 
   // OAuth 2.0 token endpoint — client_credentials / password grant.
   // Accepts client auth via Basic header OR in the form body.
