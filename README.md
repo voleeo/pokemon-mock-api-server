@@ -1,12 +1,13 @@
 # Pokémon Mock Server
 
-A single multi-protocol mock server used to demo Voleeo. One Pokédex, served four ways:
+A single multi-protocol mock server used to demo Voleeo. One Pokédex, served five ways:
 
 | Protocol   | Address                              | Highlights |
 |------------|--------------------------------------|-----------|
 | REST       | `http://localhost:8787/api/v1`       | GET/POST/PUT/PATCH/DELETE, query params, path params, bearer/basic/api-key auth, status codes |
 | GraphQL    | `http://localhost:8787/graphql`      | queries, nested selections, variables, mutations |
 | WebSocket  | `ws://localhost:8787/battle`         | live battle feed, ping/pong, subscribe, heartbeat |
+| SSE        | `http://localhost:8787/api/v1/stream`| `text/event-stream`, JSON/multi-line/text frames, heartbeats, endless token stream |
 | gRPC       | `localhost:50051`                    | unary + server-streaming, server reflection |
 
 ## Run
@@ -62,6 +63,24 @@ Send JSON commands, receive JSON events:
 { "action": "battle", "attacker": "pikachu", "defender": "charmander" }
 { "action": "ping" }
 ```
+
+## SSE (`/api/v1/stream`)
+
+A live `text/event-stream` for testing the event viewer. A short warmup exercises
+every render path — a JSON object, a multi-line `data:` frame, a non-JSON text
+frame, and an ignored `:` comment — then an endless LLM-style token stream
+narrates Pokédex entries one delta at a time, with `: keep-alive` heartbeats.
+
+```bash
+curl -N http://localhost:8787/api/v1/stream             # endless — cancel to stop
+curl -N "http://localhost:8787/api/v1/stream?count=20"  # finite: 20 token frames
+curl -N "http://localhost:8787/api/v1/stream?delay=0"   # flood (stress the viewer)
+```
+
+| Param   | Default | Meaning |
+|---------|---------|---------|
+| `delay` | `300`   | ms between frames (`0` = flood) |
+| `count` | —       | stop after N token frames (default: endless) |
 
 ## gRPC (`PokedexService`)
 

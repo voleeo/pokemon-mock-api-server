@@ -1,6 +1,7 @@
 import { createServer } from "node:http"
 import { handleRest } from "./http"
 import { handleAuth } from "./auth"
+import { handleSse } from "./sse"
 import { yoga } from "./graphql"
 import { attachWebSocket } from "./ws"
 import { startGrpc } from "./grpc"
@@ -15,6 +16,7 @@ const server = createServer(async (req, res) => {
   }
   try {
     if (await handleAuth(req, res)) return
+    if (await handleSse(req, res)) return
     await handleRest(req, res)
   } catch (err) {
     res.writeHead(500, { "Content-Type": "application/json" })
@@ -33,6 +35,7 @@ server.listen(HTTP_PORT, async () => {
   Auth demo  http://localhost:${HTTP_PORT}/api/v1/secure/*  ·  /oauth/token
   GraphQL    http://localhost:${HTTP_PORT}/graphql
   WebSocket  ws://localhost:${HTTP_PORT}/battle
+  SSE        http://localhost:${HTTP_PORT}/api/v1/stream  (?delay=&count=)
   gRPC       localhost:${GRPC_PORT}  (PokedexService, reflection on)
   ─────────────────────────────────────────────
 `)
