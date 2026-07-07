@@ -17,6 +17,14 @@ service PokedexService {
 
   // Server streaming: live, turn-by-turn feed of a simulated battle.
   rpc BattleStream(BattleRequest) returns (stream BattleEvent);
+
+  // Client streaming: send Pokémon one at a time to assemble a team; the server
+  // replies once with an aggregate summary when the client half-closes.
+  rpc BuildTeam(stream TeamMemberRequest) returns (TeamSummary);
+
+  // Bidirectional streaming: stream id/name lookups and receive each matching
+  // Pokémon back as it's resolved.
+  rpc Lookup(stream GetPokemonRequest) returns (stream Pokemon);
 }
 
 message Stat {
@@ -65,4 +73,16 @@ message BattleEvent {
   int32 damage = 4;
   int32 defender_hp = 5;
   string message = 6;
+}
+
+message TeamMemberRequest {
+  // Accepts a numeric id ("25") or a name ("pikachu").
+  string id_or_name = 1;
+}
+
+message TeamSummary {
+  int32 count = 1;
+  repeated string members = 2;
+  int32 total_base_experience = 3;
+  repeated string types = 4;
 }

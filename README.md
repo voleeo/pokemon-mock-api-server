@@ -8,7 +8,7 @@ A single multi-protocol mock server used to demo Voleeo. One Pokédex, served fi
 | GraphQL    | `http://localhost:8787/graphql`      | queries, nested selections, variables, mutations |
 | WebSocket  | `ws://localhost:8787/battle`         | live battle feed, ping/pong, subscribe, heartbeat |
 | SSE        | `http://localhost:8787/api/v1/stream`| `text/event-stream`, JSON/multi-line/text frames, heartbeats, endless token stream |
-| gRPC       | `localhost:50051`                    | unary + server-streaming, server reflection |
+| gRPC       | `localhost:50051`                    | unary + all 3 streaming kinds, server reflection |
 
 ## Run
 
@@ -88,5 +88,7 @@ curl -N "http://localhost:8787/api/v1/stream?delay=0"   # flood (stress the view
 - `CreatePokemon(CreatePokemonRequest) → Pokemon` — unary
 - `ListPokemon(ListPokemonRequest) → stream Pokemon` — server streaming
 - `BattleStream(BattleRequest) → stream BattleEvent` — server streaming
+- `BuildTeam(stream TeamMemberRequest) → TeamSummary` — client streaming
+- `Lookup(stream GetPokemonRequest) → stream Pokemon` — bidirectional streaming
 
 Reflection is enabled, so Voleeo discovers the schema automatically — no `.proto` import needed.

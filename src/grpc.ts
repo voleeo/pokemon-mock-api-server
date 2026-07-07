@@ -92,6 +92,32 @@ const impl: grpc.UntypedServiceImplementation = {
     }, 600)
     call.on("cancelled", () => clearInterval(tick))
   },
+
+  BuildTeam(call: grpc.ServerReadableStream<any, any>, cb: grpc.sendUnaryData<any>) {
+    const members: string[] = []
+    const types = new Set<string>()
+    let totalBaseExperience = 0
+    call.on("data", (req: any) => {
+      const p = findPokemon(req.idOrName ?? "")
+      if (!p) return
+      members.push(p.name)
+      totalBaseExperience += p.baseExperience
+      for (const t of p.types) types.add(t)
+    })
+    call.on("end", () => {
+      cb(null, { count: members.length, members, totalBaseExperience, types: [...types] })
+    })
+    call.on("error", () => {})
+  },
+
+  Lookup(call: grpc.ServerDuplexStream<any, any>) {
+    call.on("data", (req: any) => {
+      const p = findPokemon(req.idOrName ?? "")
+      call.write(p ? toMessage(p) : { id: 0, name: `(not found: ${req.idOrName ?? ""})` })
+    })
+    call.on("end", () => call.end())
+    call.on("error", () => {})
+  },
 }
 
 export function startGrpc(port: number): Promise<void> {
