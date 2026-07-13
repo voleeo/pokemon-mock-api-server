@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
+import { faker } from "@faker-js/faker"
 import {
   createPokemon,
   deletePokemon,
@@ -7,6 +8,49 @@ import {
   TRAINER,
   updatePokemon,
 } from "./data"
+
+const POKE_TYPES = [
+  "normal", "fire", "water", "electric", "grass", "ice", "fighting", "poison",
+  "ground", "flying", "psychic", "bug", "rock", "ghost", "dragon", "dark",
+  "steel", "fairy",
+]
+
+// Optional fields, each included on a per-call coin-flip. Because the set of
+// present keys differs between calls, a snapshot diff shows ADDED and REMOVED
+// fields — not just CHANGED values on the always-present core.
+const OPTIONAL_FIELDS: Record<string, () => unknown> = {
+  nickname: () => faker.person.firstName(),
+  shiny: () => faker.datatype.boolean(),
+  ability: () => faker.word.adjective(),
+  heldItem: () => faker.commerce.productName(),
+  moves: () => faker.helpers.arrayElements(POKE_TYPES, { min: 1, max: 3 }),
+  friendship: () => faker.number.int({ min: 0, max: 255 }),
+  nature: () => faker.word.adjective(),
+  region: () => faker.location.country(),
+  caughtAt: () => faker.date.recent().toISOString(),
+  ball: () => faker.helpers.arrayElement(["poke", "great", "ultra", "master"]),
+}
+
+// A freshly faked Pokémon. Core fields always change value; the optional set
+// varies in shape, so each call diffs with ADDED / REMOVED / CHANGED.
+function randomPokemon() {
+  const base: Record<string, unknown> = {
+    id: faker.number.int({ min: 1000, max: 9999 }),
+    name: faker.animal.type(),
+    types: faker.helpers.arrayElements(POKE_TYPES, { min: 1, max: 2 }),
+    level: faker.number.int({ min: 1, max: 100 }),
+    stats: {
+      hp: faker.number.int({ min: 10, max: 255 }),
+      attack: faker.number.int({ min: 10, max: 255 }),
+      defense: faker.number.int({ min: 10, max: 255 }),
+      speed: faker.number.int({ min: 10, max: 255 }),
+    },
+  }
+  for (const [key, gen] of Object.entries(OPTIONAL_FIELDS)) {
+    if (faker.datatype.boolean()) base[key] = gen()
+  }
+  return base
+}
 
 const API_KEY = "pikachu-secret-key"
 const BEARER = "TR41N3R-t0k3n-2026"
@@ -42,6 +86,7 @@ export async function handleRest(req: IncomingMessage, res: ServerResponse): Pro
       protocols: ["REST", "GraphQL", "WebSocket", "gRPC"],
       endpoints: {
         rest: "/api/v1/pokemon",
+        random: "/api/v1/pokemon/random",
         graphql: "/graphql",
         websocket: "ws://localhost:8787/battle",
         grpc: "localhost:50051 (PokedexService)",
@@ -50,6 +95,11 @@ export async function handleRest(req: IncomingMessage, res: ServerResponse): Pro
   }
 
   if (path === "/health") return json(res, 200, { status: "ok", uptime: process.uptime() }), true
+
+  // GET /api/v1/pokemon/random  — fresh faker data on every call (snapshot diffs)
+  if (path === "/api/v1/pokemon/random" && method === "GET") {
+    return json(res, 200, { generatedAt: new Date().toISOString(), pokemon: randomPokemon() }), true
+  }
 
   // GET /api/v1/pokemon?limit=&offset=&type=
   if (path === "/api/v1/pokemon" && method === "GET") {
